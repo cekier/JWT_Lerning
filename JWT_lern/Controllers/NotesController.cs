@@ -1,8 +1,9 @@
+using JWT_lern.data;
+using JWT_lern.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using JWT_lern.Models;
-using JWT_lern.data;
-using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
 
 [Route("api/[controller]")]
 [Authorize]
@@ -15,38 +16,44 @@ public class NotesController : ControllerBase
         _context = context;
     }
 
-    // GET: api/Note
+    private string CurrentUserId =>
+        User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+   
     [HttpGet]
     public async Task<ActionResult<IEnumerable<Note>>> GetNote()
     {
-        return await _context.Note.ToListAsync();
+        return await _context.Note
+            .Where(n => n.UserId == CurrentUserId)
+            .ToListAsync();
     }
 
-    // GET: api/Note/5
+   
     [HttpGet("{id}")]
-    public async Task<ActionResult<Note>> GetNote(System.Guid id)
+    public async Task<ActionResult<Note>> GetNote(Guid id)
     {
         var note = await _context.Note.FindAsync(id);
 
-        if (note == null)
-        {
+        if (note == null || note.UserId != CurrentUserId)
             return NotFound();
-        }
 
         return note;
     }
 
-    // PUT: api/Note/5
-    // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
+   
     [HttpPut("{id}")]
-    public async Task<IActionResult> PutNote(System.Guid? id, Note note)
+    public async Task<IActionResult> PutNote(Guid id, Note note)
     {
         if (id != note.id)
-        {
             return BadRequest();
-        }
 
-        _context.Entry(note).State = EntityState.Modified;
+        var existing = await _context.Note.FindAsync(id);
+        if (existing == null || existing.UserId != CurrentUserId)
+            return NotFound();
+
+        existing.title = note.title;
+        existing.content = note.content;
+      
 
         try
         {
@@ -55,38 +62,33 @@ public class NotesController : ControllerBase
         catch (DbUpdateConcurrencyException)
         {
             if (!NoteExists(id))
-            {
                 return NotFound();
-            }
-            else
-            {
-                throw;
-            }
+            throw;
         }
 
         return NoContent();
     }
 
-    // POST: api/Note
-    // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
+  
     [HttpPost]
     public async Task<ActionResult<Note>> PostNote(Note note)
     {
+        note.UserId = CurrentUserId;
+        note.id = Guid.NewGuid();
+
         _context.Note.Add(note);
         await _context.SaveChangesAsync();
 
         return CreatedAtAction("GetNote", new { id = note.id }, note);
     }
 
-    // DELETE: api/Note/5
+  
     [HttpDelete("{id}")]
-    public async Task<IActionResult> DeleteNote(System.Guid? id)
+    public async Task<IActionResult> DeleteNote(Guid id)
     {
         var note = await _context.Note.FindAsync(id);
-        if (note == null)
-        {
+        if (note == null || note.UserId != CurrentUserId)
             return NotFound();
-        }
 
         _context.Note.Remove(note);
         await _context.SaveChangesAsync();
@@ -94,7 +96,7 @@ public class NotesController : ControllerBase
         return NoContent();
     }
 
-    private bool NoteExists(System.Guid? id)
+    private bool NoteExists(Guid id)
     {
         return _context.Note.Any(e => e.id == id);
     }
